@@ -8,7 +8,7 @@ tar_option_set(packages = c("dplyr", "tidyr", "stringr", "stringi", "readr", "re
                             "purrr", "igraph", "arrow", "duckdb", "DBI", "janitor"))
 tar_source("pipeline/R")
 
-EXPORTACAO <- "2026-10"
+EXPORTACAO <- "2026-11"
 # Arquivo truncado interrompe o pipeline. Use TRUE apenas para testes com
 # uma exportação sabidamente incompleta (o último registro é descartado).
 PERMITIR_TRUNCADO <- FALSE
@@ -19,6 +19,7 @@ list(
   tar_target(arq_publicacoes, caminho_raw(EXPORTACAO, "publicacoes"), format = "file"),
   tar_target(arq_tecnologias, caminho_raw(EXPORTACAO, "tecnologias"), format = "file"),
   tar_target(arq_autores, caminho_raw(EXPORTACAO, "autores"), format = "file"),
+  tar_target(arq_pessoas_atual, caminho_pessoas_atualizacao(EXPORTACAO), format = "file"),
   tar_target(arq_ref_unidade, "ref/unidade.csv", format = "file"),
   tar_target(arq_ref_alias, "ref/unidade_alias.csv", format = "file"),
   tar_target(arq_ref_tipo_pub, "ref/tipo_publicacao.csv", format = "file"),
@@ -30,6 +31,7 @@ list(
   tar_target(raw_publicacoes, ler_csv_exportacao(arq_publicacoes, PERMITIR_TRUNCADO)),
   tar_target(raw_tecnologias, ler_csv_exportacao(arq_tecnologias, PERMITIR_TRUNCADO)),
   tar_target(raw_autores, ler_autores(arq_autores)),
+  tar_target(raw_pessoas_atual, ler_pessoas_atualizacao(arq_pessoas_atual)),
   tar_target(ref_unidade, readr::read_csv(arq_ref_unidade, col_types = readr::cols(.default = "c"))),
   tar_target(ref_alias, readr::read_csv(arq_ref_alias, col_types = readr::cols(.default = "c"))),
   tar_target(ref_tipo_pub, readr::read_csv(arq_ref_tipo_pub, col_types = readr::cols(.default = "c"))),
@@ -50,7 +52,7 @@ list(
   tar_target(doc_unidade_declarada, montar_doc_unidade_declarada(projeto, publicacao, tecnologia)),
 
   # Fase 2 — identidade ------------------------------------------------------------
-  tar_target(pessoas, consolidar_pessoas(raw_autores, unidade_alias, ref_unidade)),
+  tar_target(pessoas, consolidar_pessoas(raw_autores, unidade_alias, ref_unidade, raw_pessoas_atual)),
   tar_target(lideres, resolver_lideres(projeto, pessoas)),
   tar_target(pessoa_unidade, montar_pessoa_unidade(pessoas, lideres, projeto)),
   tar_target(autorias, resolver_autorias(publicacao, pessoas, pessoa_unidade)),
