@@ -43,6 +43,18 @@ de um autor numa obra é a unidade depositante quando ela é unidade conhecida d
   **Colaborações potenciais**: pares muito próximos em conteúdo que colaboram abaixo do esperado.
 - Ainda não disponível: relações por **projetos** (a exportação traz só o líder, não a equipe).
 
+### Autores externos
+- **Autor externo**: assinatura sem candidato na base de pessoas da Embrapa (nível D), que inclui empregados
+  atuais, desligados e aposentados. A exportação não traz a instituição dos autores; "externo" quer dizer
+  "não identificado como pessoa da Embrapa". Níveis A, B, M e C contam como Embrapa.
+- Cada publicação (obra) é classificada em quatro grupos: só autores da Embrapa, de uma unidade ou de mais de
+  uma; ou com autores externos, com uma unidade ou mais de uma. Mais de uma unidade segue a regra das
+  publicações em conjunto acima. Obras sem autores registrados ficam de fora.
+- **Sensibilidade** (exportação 2026-11): tratar como Embrapa os externos com mesmo sobrenome e inicial de um
+  empregado da mesma unidade da obra reduz a fatia com autores externos de 66,5% para 64,5%; tratar como
+  externos os casos ambíguos a eleva para 79%. A tendência ao longo do tempo é a mesma em todos os cenários.
+  A conferência manual de uma amostra dos níveis C e D está prevista.
+
 ### Camada semântica
 - **Embeddings (SBERT)**: título + resumo/descrição + palavras-chave de cada projeto, publicação e tecnologia,
   convertidos em vetores de sentença (*Sentence-BERT*, biblioteca `sentence-transformers`) pelo modelo

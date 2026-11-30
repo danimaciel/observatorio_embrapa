@@ -42,6 +42,26 @@ ler_autores <- function(path) {
   dplyr::select(df, -dplyr::any_of("matricula"))
 }
 
+# Atualização de pessoas (interna, sem matrícula): data/raw/<exportação>/pessoas_atualizacao.csv, gerada
+# pela atualização pela folha de remuneração + página Equipe do portal. Usa a mais recente até a exportação;
+# sem nenhuma, um arquivo vazio de ref/ (o pipeline segue só com a base de autores).
+caminho_pessoas_atualizacao <- function(exportacao) {
+  meses <- sort(list.dirs(file.path("data", "raw"), recursive = FALSE, full.names = FALSE))
+  meses <- meses[grepl("^[0-9]{4}-[0-9]{2}$", meses) & meses <= exportacao]
+  arqs <- file.path("data", "raw", rev(meses), "pessoas_atualizacao.csv")
+  arqs <- arqs[file.exists(arqs)]
+  if (length(arqs)) arqs[1] else "ref/pessoas_atualizacao_vazia.csv"
+}
+
+ler_pessoas_atualizacao <- function(path) {
+  df <- readr::read_csv(path, col_types = readr::cols(.default = "c"), na = c("", "NA"), progress = FALSE)
+  exigir_colunas(structure(df, arquivo = basename(path)),
+                 c("id_autor", "pessoa_nova_id", "nome", "autoria", "assinatura_origem", "na_embrapa_hoje",
+                   "situacao_hoje", "unidade_atual_id", "cargo", "situacao_funcional", "ano_contratacao",
+                   "genero", "genero_fonte"))
+  dplyr::select(df, -dplyr::any_of("matricula"))
+}
+
 exigir_colunas <- function(df, cols) {
   faltam <- setdiff(cols, names(df))
   if (length(faltam)) stop("Colunas ausentes em ", attr(df, "arquivo"), ": ", paste(faltam, collapse = ", "))

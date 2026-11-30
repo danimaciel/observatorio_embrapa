@@ -1,0 +1,5 @@
+cenario,pct_acervo,1980s,1990s,2000s,2010s,2020s
+central (D = de fora),66.5,43.9,47.5,61.3,73.8,72.9
+baixo a: D com chave na mesma unidade -> Embrapa,64.5,42.2,45.7,59.1,71.6,71.4
+baixo b: D com chave em qualquer unidade -> Embrapa,53.9,36.9,38.6,48.9,59.6,60.7
+alto: C (ambíguo) -> de fora,79.2,61.7,62.7,74.2,85.5,84.8

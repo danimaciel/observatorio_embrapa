@@ -11,7 +11,13 @@
 # Etapa 1 — consolidar registros da base de autores em pessoas ---------------
 # Mesmo nome completo + mesmo sobrenome de assinatura = mesma pessoa (a base
 # tem pessoas com várias matrículas / registros).
-consolidar_pessoas <- function(autores_raw, unidade_alias, unidade) {
+#
+# Atualização de pessoas (`atual`, opcional; ver ler_pessoas_atualizacao): situação de hoje de cada registro
+# (página Equipe do portal da Embrapa, ligada pela matrícula antes da leitura), contratados depois da base de
+# autores (com assinatura sugerida pela regra padrão) e gênero (cargo/função escritos no portal; senão
+# estimado pelo primeiro nome com genderBR). Os contratados novos não passam por unir_variantes_de_nome:
+# entram como pessoas próprias, com id estável `PN...`.
+consolidar_pessoas <- function(autores_raw, unidade_alias, unidade, atual = NULL) {
   a <- autores_raw |>
     dplyr::transmute(
       id_autor = as.integer(id_autor),
@@ -35,21 +41,55 @@ consolidar_pessoas <- function(autores_raw, unidade_alias, unidade) {
     dplyr::ungroup()
   a <- unir_variantes_de_nome(a)
 
+  cols_atual <- c("na_embrapa_hoje", "situacao_hoje", "unidade_atual_id", "cargo", "situacao_funcional",
+                  "ano_contratacao", "genero", "genero_fonte", "assinatura_origem")
+  at <- if (is.null(atual)) NULL else dplyr::mutate(atual, id_autor = as.integer(id_autor),
+                                                     na_embrapa_hoje = na_embrapa_hoje == "S",
+                                                     ano_contratacao = as.integer(ano_contratacao))
+  if (!is.null(at) && nrow(at)) {
+    a <- dplyr::left_join(a, dplyr::select(dplyr::filter(at, !is.na(id_autor)), id_autor, dplyr::all_of(cols_atual)),
+                          by = "id_autor")
+    novos <- dplyr::filter(at, is.na(id_autor), !is.na(pessoa_nova_id)) |>
+      dplyr::transmute(id_autor = NA_integer_, pessoa_id = pessoa_nova_id, nome = stringr::str_squish(nome),
+                       nome_anterior = NA_character_, autoria = stringr::str_squish(autoria),
+                       afiliacao_sigla = NA_character_, unidade_afiliacao_id = unidade_atual_id, ativo = TRUE,
+                       nome_norm = norm_nome(nome), dplyr::across(dplyr::all_of(cols_atual)))
+    sn <- parse_assinatura(novos$autoria)
+    novos$sobrenome <- sn$sobrenome
+    novos$iniciais <- sn$iniciais
+    a <- dplyr::bind_rows(dplyr::mutate(a, origem_cadastro = "arquivo_autor"),
+                          dplyr::mutate(novos, origem_cadastro = "portal_novo"))
+  } else {
+    for (cc in cols_atual) a[[cc]] <- NA
+    a$origem_cadastro <- "arquivo_autor"
+  }
+
   centro <- unidade$unidade_id[unidade$categoria == "centro"]
   pessoa <- a |>
-    dplyr::arrange(dplyr::desc(ativo), dplyr::desc(id_autor)) |>
+    dplyr::arrange(dplyr::desc(dplyr::coalesce(na_embrapa_hoje, FALSE)), dplyr::desc(ativo), dplyr::desc(id_autor)) |>
     dplyr::group_by(pessoa_id) |>
     dplyr::summarise(
       nome_norm = dplyr::first(nome_norm),
       nome_base = formatar_nome(dplyr::first(nome)),
       assinatura_principal = dplyr::first(autoria),
+      assinatura_origem = dplyr::first(assinatura_origem),
       afiliacao_sigla = dplyr::first(afiliacao_sigla),
       unidade_afiliacao_id = dplyr::first(unidade_afiliacao_id),
       ativo = any(ativo),
-      n_registros_base = dplyr::n(),
+      na_embrapa_hoje = any(na_embrapa_hoje %in% TRUE),
+      situacao_hoje = dplyr::first(situacao_hoje),
+      unidade_atual_id = dplyr::first(unidade_atual_id),
+      cargo = dplyr::first(cargo),
+      situacao_funcional = dplyr::first(situacao_funcional),
+      ano_contratacao = dplyr::first(ano_contratacao),
+      genero = dplyr::first(genero),
+      genero_fonte = dplyr::first(genero_fonte),
+      origem_cadastro = dplyr::first(origem_cadastro),
+      n_registros_base = sum(!is.na(id_autor)),
       .groups = "drop"
     ) |>
-    dplyr::mutate(afiliacao_em_centro = unidade_afiliacao_id %in% centro)
+    dplyr::mutate(afiliacao_em_centro = unidade_afiliacao_id %in% centro,
+                  atual_em_centro = unidade_atual_id %in% centro)
 
   # Formas de nome (para líderes) e de assinatura (para autores) por pessoa
   nomes <- dplyr::bind_rows(
@@ -351,6 +391,10 @@ montar_pessoa_unidade <- function(pessoas, lideres, projeto) {
     pessoas$pessoa |>
       dplyr::filter(afiliacao_em_centro) |>
       dplyr::transmute(pessoa_id, unidade_id = unidade_afiliacao_id),
+    # unidade de hoje (portal), para quem mudou de unidade depois da base de autores
+    pessoas$pessoa |>
+      dplyr::filter(atual_em_centro) |>
+      dplyr::transmute(pessoa_id, unidade_id = unidade_atual_id),
     lideres |>
       dplyr::filter(nivel %in% c("A", "B", "M")) |>
       dplyr::inner_join(dplyr::select(projeto, doc_uid, unidade_id = unidade_lider_id), by = "doc_uid") |>
@@ -360,7 +404,8 @@ montar_pessoa_unidade <- function(pessoas, lideres, projeto) {
 
 # Tabela final de pessoas: nome de exibição, unidade inferida pela produção
 # (moda das unidades dos documentos atribuídos) e unidade de referência
-# (afiliação quando é centro de pesquisa; senão a inferida).
+# (unidade de hoje no portal, quando a pessoa está lá; senão afiliação quando é centro de pesquisa; senão a
+# inferida). Gênero: interno (banco completo); o banco do app não leva a coluna.
 finalizar_pessoas <- function(pessoas, doc_pessoa, publicacao, projeto) {
   atr <- dplyr::filter(doc_pessoa, nivel %in% c("A", "B", "M"))
   un_docs <- dplyr::bind_rows(
@@ -395,17 +440,20 @@ finalizar_pessoas <- function(pessoas, doc_pessoa, publicacao, projeto) {
     dplyr::left_join(contagem, by = "pessoa_id") |>
     dplyr::mutate(
       nome_exibicao = dplyr::coalesce(nome_lider, nome_base),
-      unidade_ref_id = dplyr::case_when(afiliacao_em_centro ~ unidade_afiliacao_id,
+      unidade_ref_id = dplyr::case_when(!is.na(unidade_atual_id) ~ unidade_atual_id,
+                                        afiliacao_em_centro ~ unidade_afiliacao_id,
                                         !is.na(unidade_inferida_id) ~ unidade_inferida_id,
                                         TRUE ~ unidade_afiliacao_id),
-      unidade_ref_origem = dplyr::case_when(afiliacao_em_centro ~ "afiliacao",
+      unidade_ref_origem = dplyr::case_when(!is.na(unidade_atual_id) ~ "portal_atual",
+                                            afiliacao_em_centro ~ "afiliacao",
                                             !is.na(unidade_inferida_id) ~ "inferida_producao",
                                             TRUE ~ "afiliacao_central"),
       dplyr::across(c(n_projetos_lider, n_obras), ~ dplyr::coalesce(.x, 0L))
     ) |>
-    dplyr::select(pessoa_id, nome_exibicao, nome_norm, assinatura_principal, afiliacao_sigla,
-                  unidade_afiliacao_id, unidade_inferida_id, unidade_ref_id, unidade_ref_origem,
-                  ativo, n_registros_base, n_projetos_lider, n_obras)
+    dplyr::select(pessoa_id, nome_exibicao, nome_norm, assinatura_principal, assinatura_origem, afiliacao_sigla,
+                  unidade_afiliacao_id, unidade_inferida_id, unidade_atual_id, unidade_ref_id, unidade_ref_origem,
+                  ativo, na_embrapa_hoje, situacao_hoje, cargo, situacao_funcional, ano_contratacao,
+                  genero, genero_fonte, origem_cadastro, n_registros_base, n_projetos_lider, n_obras)
 }
 
 # Rótulo de exibição de cada menção: pesquisador identificado, autor externo
@@ -442,7 +490,8 @@ doc_unidade_autores <- function(doc_pessoa, pessoa, publicacao) {
       dplyr::count(pessoa_id, unidade_id) |>
       dplyr::filter(n >= 2) |>
       dplyr::select(pessoa_id, unidade_id),
-    dplyr::transmute(pessoa, pessoa_id, unidade_id = unidade_afiliacao_id)
+    dplyr::transmute(pessoa, pessoa_id, unidade_id = unidade_afiliacao_id),
+    dplyr::transmute(dplyr::filter(pessoa, !is.na(unidade_atual_id)), pessoa_id, unidade_id = unidade_atual_id)
   ) |> dplyr::distinct()
   na_epoca <- aut |>
     dplyr::inner_join(obra_un, by = "obra_id", relationship = "many-to-many") |>

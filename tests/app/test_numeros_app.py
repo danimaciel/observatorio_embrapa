@@ -101,3 +101,31 @@ def test_capa_e_embrapa_batem_com_o_banco(periodo):
 @pytest.mark.parametrize("pagina", PAGINAS)
 def test_pagina_abre_sem_erro(pagina):
     abrir(pagina)
+
+
+def externos_no_banco(a0, a1, unidade=None) -> tuple[int, float]:
+    """Referência independente: publicações com autores registrados e % com autores externos."""
+    con = duckdb.connect(str(DB), read_only=True)
+    filtro = "and doc_uid in (select doc_uid from documento_unidade where unidade_id = ?)" if unidade else ""
+    n, ext = con.execute(f"""select count(*), avg((n_externos > 0)::int) from obra_colaboracao
+                             join documento using (doc_uid) where ano between ? and ? {filtro}""",
+                         [a0, a1] + ([unidade] if unidade else [])).fetchone()
+    con.close()
+    return n, round(100 * ext, 1)
+
+
+@pytest.mark.parametrize("periodo,unidade", [(None, None), ((2010, 2025), None), (None, "territorial")])
+def test_autores_externos_bate_com_o_banco(periodo, unidade):
+    at = AppTest.from_file(APP, default_timeout=180)
+    if periodo:
+        at.session_state["periodo"] = periodo
+    at.session_state["redes_modo"] = "ext"
+    if unidade:
+        at.session_state["redes_foco"] = unidade
+    at.run()
+    at.switch_page("paginas/redes.py").run()
+    assert not at.exception, [e.value for e in at.exception]
+    m = {x.label: str(x.value) for x in at.metric}
+    n, pct = externos_no_banco(*(periodo or anos_no_banco()), unidade)
+    assert numero(m["Publicações com autores registrados"]) == n
+    assert float(m["Com autores externos"].rstrip("%").replace(",", ".")) == pct

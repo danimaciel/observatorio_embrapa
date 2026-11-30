@@ -32,6 +32,7 @@ TABELAS_APP <- list(
   documento_keyword = "*",
   aresta_unidade = "*",
   aresta_pessoa = "*",
+  obra_colaboracao = "*",
   pessoa_tecnologia = "*",
   doc_link = "*",
   pessoa = "pessoa_id, nome_exibicao, assinatura_principal, unidade_ref_id, n_obras, n_projetos_lider",
