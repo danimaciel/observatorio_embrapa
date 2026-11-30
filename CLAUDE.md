@@ -64,6 +64,8 @@ roteiro de atualização mensal: `README.md`.
 
 - `dados-observatorio-embrapa` (no perfil da usuária, `~/.claude/skills/`, vale em qualquer pasta) — contexto
   e acesso rápido aos bancos processados: atalhos em R (`obs_con`, `obs_buscar`…), busca SBERT, dicionário e receitas.
+- `embrapa` (no perfil, vale em qualquer pasta) — coleta sob pedido das três bases brutas do Redape para qualquer
+  projeto; mês pela data de criação do arquivo (não pelo nome), escolha da versão mais limpa quando há duplicata.
 
 - `atualizacao-mensal` — nova exportação do Redape até os dois apps publicados ("atualiza o mês").
 - `recorte-tematico` — novo recorte temático no molde de Florestas Plantadas.

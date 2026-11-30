@@ -37,22 +37,31 @@ with e1.expander("Como ler esta página"):
                 "**Escolha uma unidade em foco** para ver com quem ela se relaciona, a síntese de cada relação e "
                 "os documentos que a sustentam.\n\n"
                 "Em **Mostrar**, a *proximidade temática* compara o conteúdo da produção das unidades — "
-                "separada da colaboração observada. Ainda não disponível: relações por **projetos** "
+                "separada da colaboração observada. *Autores externos* mostra que parte das publicações tem "
+                "coautores de fora da Embrapa e que parte reúne mais de uma unidade. "
+                "Ainda não disponível: relações por **projetos** "
                 "(a base não traz as equipes).")
 
 if not camadas:
     st.info("Escolha ao menos um tipo de relação.")
     st.stop()
 
-# Modo: colaboração observada × proximidade temática (mantidas separadas)
-if dados.tem_semantica():
+# Modo: colaboração observada × proximidade temática (mantidas separadas) × autores externos
+tabelas = set(q("select table_name from duckdb_tables()").table_name)
+modos = ["colab"] + (["prox", "pot"] if dados.tem_semantica() else []) + \
+    (["ext"] if "obra_colaboracao" in tabelas else [])
+if len(modos) > 1:
     modo = st.segmented_control(
-        "Mostrar", ["colab", "prox", "pot"], default="colab", key="redes_modo",
+        "Mostrar", modos, default="colab", key="redes_modo",
         format_func={"colab": "Colaboração observada", "prox": "Proximidade temática",
-                     "pot": "Colaborações potenciais"}.get)
+                     "pot": "Colaborações potenciais", "ext": "Autores externos"}.get)
     if modo in ("prox", "pot"):
         from lib import proximidade
         proximidade.mostrar(modo, foco, tuple(camadas), a0, a1)
+        st.stop()
+    if modo == "ext":
+        from lib import externos
+        externos.mostrar(foco, a0, a1)
         st.stop()
 r = dados.rede_unidades(a0, a1, tuple(camadas))
 r = r[r.n_docs >= min_docs]
