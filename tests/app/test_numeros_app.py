@@ -103,6 +103,17 @@ def test_pagina_abre_sem_erro(pagina):
     abrir(pagina)
 
 
+# Redes em todos os modos: proximidade temática e colaborações potenciais desenham a rede com pyvis
+# (em 2026-11-09 o mesmo código quebrou no Streamlit Cloud com o cosseno em float32 indo para o JSON do template)
+@pytest.mark.parametrize("modo", ["colab", "prox", "pot", "ext"])
+def test_redes_modos(modo):
+    at = AppTest.from_file(APP, default_timeout=180)
+    at.session_state["redes_modo"] = modo
+    at.run()
+    at.switch_page("paginas/redes.py").run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
 def externos_no_banco(a0, a1, unidade=None) -> tuple[int, float]:
     """Referência independente: publicações com autores registrados e % com autores externos."""
     con = duckdb.connect(str(DB), read_only=True)
