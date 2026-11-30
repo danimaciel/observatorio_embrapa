@@ -113,6 +113,31 @@ montar_aresta_pessoa <- function(documento_pessoa, doc_pessoa, documento, public
     dplyr::rename(pessoa1 = no1, pessoa2 = no2)
 }
 
+# Colaboração de cada obra (publicação) dentro e fora da Embrapa.
+# Autor externo = assinatura sem candidato na base de pessoas da Embrapa (nível D). A exportação do Redape
+# não traz afiliação, então "externo" quer dizer "não identificado como pessoa da Embrapa". A, B, M e C
+# (ambíguo entre pessoas da Embrapa) contam como Embrapa. Uma obra reúne registros de várias unidades:
+# para cada posição de autor vale o melhor nível entre os registros. Mais de uma unidade = a obra está na
+# rede entre unidades (camada publicações: unidade depositante ou afiliação do autor identificado).
+# Obras sem autores registrados ficam de fora.
+montar_obra_colaboracao <- function(doc_pessoa, publicacao, aresta_unidade) {
+  ordem_nivel <- c(A = 1L, B = 2L, M = 3L, C = 4L, D = 5L)
+  varias <- unique(aresta_unidade$doc_uid[aresta_unidade$camada == "publicacoes"])
+  doc_pessoa |>
+    dplyr::filter(papel == "autor") |>
+    dplyr::inner_join(dplyr::select(publicacao, doc_uid, obra_id), by = "doc_uid") |>
+    dplyr::group_by(doc_uid = obra_id, ordem) |>
+    dplyr::summarise(nivel = min(ordem_nivel[nivel]), .groups = "drop") |>
+    dplyr::group_by(doc_uid) |>
+    dplyr::summarise(n_autores = dplyr::n(), n_externos = sum(nivel == ordem_nivel[["D"]]), .groups = "drop") |>
+    dplyr::mutate(varias_unidades = doc_uid %in% varias,
+                  categoria = dplyr::case_when(
+                    n_externos == 0 & !varias_unidades ~ "embrapa_uma_unidade",
+                    n_externos == 0 ~ "embrapa_varias_unidades",
+                    !varias_unidades ~ "externos_uma_unidade",
+                    TRUE ~ "externos_varias_unidades"))
+}
+
 # Tecnologias associadas a pessoas por vínculo declarado: a tecnologia cita
 # uma publicação de autoria da pessoa.
 montar_pessoa_tecnologia <- function(doc_link, documento_pessoa, publicacao) {

@@ -53,3 +53,11 @@ pct <- DBI::dbGetQuery(con, "
   params = list(periodo[1], periodo[2]))
 cat(sprintf("\nCapa: %d unidades com produção · %.0f%% com produto agropecuário · %.0f%% com local citado no texto\n",
             pct$unidades, 100 * pct$com_produto / pct$documentos, 100 * pct$com_local_citado / pct$documentos))
+
+# 4. Publicações com autores externos (página Redes → Autores externos), no período
+ext <- DBI::dbGetQuery(con, "
+  select count(*) n, sum((n_externos > 0)::int) com_externos, sum(varias_unidades::int) varias_unidades
+  from obra_colaboracao join documento using (doc_uid) where ano between ? and ?",
+  params = list(periodo[1], periodo[2]))
+cat(sprintf("Redes · autores externos: %d publicações com autores registrados · %.1f%% com autores externos · %.1f%% com mais de uma unidade\n",
+            ext$n, 100 * ext$com_externos / ext$n, 100 * ext$varias_unidades / ext$n))
